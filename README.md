@@ -33,10 +33,14 @@ flowchart LR
 ## Quick start
 
 ```bash
-cp .env.example .env   # optional, only needed for running scripts outside Docker
+cp .env.example .env   # required — docker-compose reads Postgres credentials from this file
 docker compose up --build -d
 make ingest             # load_catalog.py -> harvest_novagen.py -> build_embeddings.py
 ```
+
+`.env` is git-ignored and never committed — `docker-compose.yml` has no hardcoded
+credentials, only `${VAR}` references that fail fast with a clear error if `.env` is
+missing (see `.env.example` for the full list of variables).
 
 - API: http://localhost:8000 (docs at `/docs`)
 - Frontend: http://localhost:5173

@@ -6,8 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install --no-cache-dir \
-      --extra-index-url https://download.pytorch.org/whl/cpu \
-      -r requirements-dev.txt
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    -r requirements-dev.txt
 
 COPY . .
 

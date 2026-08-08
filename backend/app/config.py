@@ -4,8 +4,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # No working default on purpose: real credentials must come from a local .env file
+    # (see .env.example) or the docker-compose environment, never from source control.
     database_url: str = (
-        "postgresql+psycopg2://catalog:catalog@localhost:5432/catalog"
+        "postgresql+psycopg2://changeme:changeme@localhost:5432/changeme"
     )
     embedding_model_name: str = "paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
