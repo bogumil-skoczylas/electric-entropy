@@ -236,6 +236,8 @@ by manufacturer=NovaGen Labs)"*) — not just a bare number.
 make test            # pytest inside the backend container (parsing, dedup, harvester)
 make test-frontend    # vitest + React Testing Library inside the frontend container
 make lint             # ruff check inside the backend container
+make lint-frontend    # eslint inside the frontend container
+make audit-frontend   # npm audit inside the frontend container
 ```
 
 47 backend unit tests cover the parsers, dedup resolution and harvester logic directly
@@ -250,13 +252,20 @@ building, error handling, graceful fallback on failed filter requests) and the m
 `App` component (initial load, submitting a query + filter, error state, empty state)
 using Vitest + React Testing Library with the real `fetch`/API layer mocked out.
 
+The frontend is also linted with ESLint (`frontend/eslint.config.js`, flat config:
+`typescript-eslint` recommended rules + `eslint-plugin-react-hooks` (rules-of-hooks /
+exhaustive-deps) + `eslint-plugin-react-refresh`), and its dependency tree is checked
+with `npm audit`. Both run in CI on every push/PR, mirroring `ruff check` on the
+backend side.
+
 ## CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))
 
 Runs on every push/PR:
 
 - **backend**: install deps, `ruff check`, `pytest` (no database needed — the unit
   tests exercise pure functions directly).
-- **frontend**: `npm test` (Vitest + React Testing Library) then `npm run build`
+- **frontend**: `npm audit` (fails on moderate+ vulnerabilities), `npm run lint`
+  (ESLint), `npm test` (Vitest + React Testing Library), then `npm run build`
   (`tsc -b` type-check + Vite build).
 - **docker**: builds both images with Buildx (validates the Dockerfiles on every PR);
   on push to `main`/`master` it also pushes to `ghcr.io/<repo>/{backend,frontend}`
