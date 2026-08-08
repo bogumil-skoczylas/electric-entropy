@@ -1,4 +1,4 @@
-.PHONY: up down build migrate ingest test lint logs
+.PHONY: up down build migrate ingest test test-frontend lint logs
 
 up:
 	docker compose up --build -d
@@ -20,6 +20,9 @@ ingest:
 
 test:
 	docker compose exec backend pytest
+
+test-frontend:
+	docker compose run --rm --entrypoint npm frontend run test
 
 lint:
 	docker compose run --rm -v "$(CURDIR)/backend:/app" --entrypoint ruff backend check .

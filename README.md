@@ -233,12 +233,22 @@ by manufacturer=NovaGen Labs)"*) — not just a bare number.
 ## Testing
 
 ```bash
-make test          # pytest inside the backend container (parsing, dedup, harvester)
-make lint           # ruff check inside the backend container
+make test            # pytest inside the backend container (parsing, dedup, harvester)
+make test-frontend    # vitest + React Testing Library inside the frontend container
+make lint             # ruff check inside the backend container
 ```
 
-47 unit tests cover the parsers, dedup resolution and harvester logic directly
-against the ambiguous values documented above — no database required for these.
+47 backend unit tests cover the parsers, dedup resolution and harvester logic directly
+against the ambiguous values documented above — no database required for these. Pytest
+is configured to fail on any warning it doesn't explicitly recognize
+(`backend/pytest.ini`'s `filterwarnings`), so the suite stays warning-free rather than
+accumulating ignored noise over time.
+
+9 frontend unit tests ([src/api.test.ts](frontend/src/api.test.ts),
+[src/App.test.tsx](frontend/src/App.test.tsx)) cover the API client (query-string
+building, error handling, graceful fallback on failed filter requests) and the main
+`App` component (initial load, submitting a query + filter, error state, empty state)
+using Vitest + React Testing Library with the real `fetch`/API layer mocked out.
 
 ## CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))
 
@@ -246,7 +256,8 @@ Runs on every push/PR:
 
 - **backend**: install deps, `ruff check`, `pytest` (no database needed — the unit
   tests exercise pure functions directly).
-- **frontend**: `npm run build` (`tsc -b` type-check + Vite build).
+- **frontend**: `npm test` (Vitest + React Testing Library) then `npm run build`
+  (`tsc -b` type-check + Vite build).
 - **docker**: builds both images with Buildx (validates the Dockerfiles on every PR);
   on push to `main`/`master` it also pushes to `ghcr.io/<repo>/{backend,frontend}`
   using the built-in `GITHUB_TOKEN` — no extra registry secrets to configure. Docker
