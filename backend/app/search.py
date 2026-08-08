@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.embeddings import embed_text
 from app.models import Product
+from app.parsing import CATALOG_NUMBER_RE
 
 
 def _filter_suffix(manufacturer: str | None, category: str | None) -> str:
@@ -63,27 +64,33 @@ def hybrid_search(
             results.append(_serialize(exact, 1.0, "exact", reason))
             seen.add(exact.catalog_number)
 
-    if q:
-        query_embedding = embed_text(q)
-        similarity = (1 - Product.embedding.cosine_distance(query_embedding)).label("similarity")
-        stmt = select(Product, similarity).where(Product.embedding.is_not(None))
-        if manufacturer:
-            stmt = stmt.where(func.lower(Product.manufacturer) == manufacturer.lower())
-        if category:
-            stmt = stmt.where(func.lower(Product.category) == category.lower())
-        stmt = stmt.order_by(similarity.desc()).limit(limit + len(seen))
+        # Skip the semantic branch for queries shaped like a catalog number once an
+        # exact match already answered it - embedding a bare SKU produces meaningless
+        # similarity scores. If no exact match was found (e.g. an uncorrected typo),
+        # still fall back to semantic search rather than returning nothing.
+        looks_like_catalog_number = bool(CATALOG_NUMBER_RE.match(q_norm))
+        if not (looks_like_catalog_number and seen):
+            query_embedding = embed_text(q)
+            similarity = (1 - Product.embedding.cosine_distance(query_embedding)).label("similarity")
+            stmt = select(Product, similarity).where(Product.embedding.is_not(None))
+            if manufacturer:
+                stmt = stmt.where(func.lower(Product.manufacturer) == manufacturer.lower())
+            if category:
+                stmt = stmt.where(func.lower(Product.category) == category.lower())
+            stmt = stmt.order_by(similarity.desc()).limit(limit + len(seen))
 
-        for product, similarity_value in db.execute(stmt).all():
-            if len(results) >= limit:
-                break
-            if product.catalog_number in seen:
-                continue
-            reason = (
-                f"Semantic similarity {float(similarity_value):.2f} to '{q}', based on the product's "
-                "name, category, package/attributes and (when available) harvested description."
-            ) + suffix
-            results.append(_serialize(product, float(similarity_value), "semantic", reason))
-            seen.add(product.catalog_number)
+            for product, similarity_value in db.execute(stmt).all():
+                if len(results) >= limit:
+                    break
+                if product.catalog_number in seen:
+                    continue
+                reason = (
+                    f"Semantic similarity {float(similarity_value):.2f} to '{q}', based on the "
+                    "product's name, category, package/attributes and (when available) harvested "
+                    "description."
+                ) + suffix
+                results.append(_serialize(product, float(similarity_value), "semantic", reason))
+                seen.add(product.catalog_number)
     else:
         stmt = select(Product).order_by(Product.name)
         if manufacturer:

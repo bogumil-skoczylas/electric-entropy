@@ -13,7 +13,7 @@ import os
 import sys
 
 from app.db import SessionLocal
-from app.harvester import correct_typo_sku, looks_discontinued, parse_novagen_html
+from app.harvester import correct_typo_sku, looks_discontinued, names_differ, parse_novagen_html
 from app.models import IngestionLog, Product
 from app.parsing import normalize_catalog_number
 
@@ -89,7 +89,7 @@ def main(html_path: str) -> None:
             product.specs = card["specs"] or None
             product.source = "catalog+harvester"
 
-            if card["name"].strip().lower() != product.name.strip().lower():
+            if names_differ(card["name"], product.name):
                 product.name_harvester = card["name"]
                 db.add(
                     IngestionLog(

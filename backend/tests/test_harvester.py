@@ -1,4 +1,4 @@
-from app.harvester import correct_typo_sku, looks_discontinued, parse_novagen_html
+from app.harvester import correct_typo_sku, looks_discontinued, names_differ, parse_novagen_html
 
 SAMPLE_HTML = """
 <div class="catalog">
@@ -60,3 +60,12 @@ def test_correct_typo_sku_gives_up_when_no_unique_candidate():
     matched, corrected = correct_typo_sku("XX-99999", known)
     assert matched is None
     assert corrected is False
+
+
+def test_names_differ_ignores_polish_diacritics_and_case():
+    assert names_differ("Czytnik płytek ELISA", "Czytnik plytek ELISA") is False
+    assert names_differ("  Mix Do PCR 2x ", "mix do pcr 2x") is False
+
+
+def test_names_differ_flags_genuinely_different_names():
+    assert names_differ("Mix PCR 2x Universal", "Mix do PCR 2x") is True
