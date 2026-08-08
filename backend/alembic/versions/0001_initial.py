@@ -7,8 +7,9 @@ Create Date: 2026-08-08
 
 import pgvector.sqlalchemy
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+
+from alembic import op
 
 revision = "0001"
 down_revision = None

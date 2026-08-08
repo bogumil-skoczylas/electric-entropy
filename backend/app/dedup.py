@@ -71,7 +71,11 @@ def merge_duplicate_group(group_key: str, rows: list[dict]) -> tuple[dict, list[
         logs.append(
             {
                 "action": "merged_duplicate_row",
-                "detail": {"kept_line": kept["line_no"], "dropped_line": other["line_no"], "conflicts": conflicts},
+                "detail": {
+                    "kept_line": kept["line_no"],
+                    "dropped_line": other["line_no"],
+                    "conflicts": conflicts,
+                },
                 "reason": reason,
             }
         )

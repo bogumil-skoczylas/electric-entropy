@@ -111,7 +111,8 @@ def main(html_path: str) -> None:
 
         db.commit()
         logger.info(
-            "Matched %d cards (%d via typo correction, %d name mismatches), inserted %d harvester-only products",
+            "Matched %d cards (%d via typo correction, %d name mismatches), "
+            "inserted %d harvester-only products",
             matched,
             corrected,
             name_mismatches,

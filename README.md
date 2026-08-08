@@ -234,7 +234,21 @@ by manufacturer=NovaGen Labs)"*) — not just a bare number.
 
 ```bash
 make test          # pytest inside the backend container (parsing, dedup, harvester)
+make lint           # ruff check inside the backend container
 ```
 
 47 unit tests cover the parsers, dedup resolution and harvester logic directly
 against the ambiguous values documented above — no database required for these.
+
+## CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+
+Runs on every push/PR:
+
+- **backend**: install deps, `ruff check`, `pytest` (no database needed — the unit
+  tests exercise pure functions directly).
+- **frontend**: `npm run build` (`tsc -b` type-check + Vite build).
+- **docker**: builds both images with Buildx (validates the Dockerfiles on every PR);
+  on push to `main`/`master` it also pushes to `ghcr.io/<repo>/{backend,frontend}`
+  using the built-in `GITHUB_TOKEN` — no extra registry secrets to configure. Docker
+  Hub is a drop-in alternative (swap the `docker/login-action` registry/credentials
+  and tag prefix) if preferred.

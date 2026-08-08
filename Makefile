@@ -1,4 +1,4 @@
-.PHONY: up down build migrate ingest test logs
+.PHONY: up down build migrate ingest test lint logs
 
 up:
 	docker compose up --build -d
@@ -20,6 +20,9 @@ ingest:
 
 test:
 	docker compose exec backend pytest
+
+lint:
+	docker compose run --rm -v "$(CURDIR)/backend:/app" --entrypoint ruff backend check .
 
 logs:
 	docker compose logs -f backend

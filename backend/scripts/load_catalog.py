@@ -19,8 +19,8 @@ import sys
 from sqlalchemy.dialects.postgresql import insert
 
 from app.categories import map_static_category
-from app.dedup import deduplicate_rows
 from app.db import SessionLocal
+from app.dedup import deduplicate_rows
 from app.models import IngestionLog, Product
 from app.parsing import normalize_catalog_number, parse_attributes, parse_package, parse_price
 
