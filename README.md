@@ -109,10 +109,22 @@ name, since names legitimately differ between the two sources). Actual run resul
 mismatch, 2 cards had no catalog counterpart.
 
 - **SKU typo**: the snapshot has `data-sku="NO-103l6"` (lowercase "l" instead of "1").
-  [backend/app/harvester.py](backend/app/harvester.py) tries single-character
-  look-alike substitutions (`l↔1`, `o↔0`, `i↔1`, `s↔5`, `b↔8`, `z↔2`) and accepts a
-  correction only if it resolves to **exactly one** known catalog number — logged as
-  `sku_typo_corrected`.
+  [backend/app/harvester.py](backend/app/harvester.py)'s `correct_typo_sku()` uses two
+  layers, both only ever accepting a correction if it resolves to **exactly one**
+  known catalog number (ambiguous candidates are rejected, not guessed) — logged as
+  `sku_typo_corrected`:
+  1. A cheap look-alike-character shortlist (`l↔1`, `o↔0`, `i↔1`, `s↔5`, `b↔8`,
+     `z↔2`) for the common OCR/typing confusions, without scanning the full catalog.
+  2. A general edit-distance fallback (Damerau-Levenshtein with adjacent-transposition
+     support, radius 1) against every known catalog number. This is what makes the
+     approach generalize to typo shapes that can't be enumerated in advance —
+     transpositions (`10136`→`10316`), missing/extra characters, or digit
+     substitutions outside the look-alike table — rather than only the six
+     hardcoded character pairs. See `test_correct_typo_sku_fixes_transposition_via_edit_distance_fallback`
+     and neighboring tests in [test_harvester.py](backend/tests/test_harvester.py) for
+     the shapes it now covers. At much larger catalog sizes the edit-distance scan is
+     the part to watch — it's O(n) over known SKUs per unmatched card, so it'd want
+     bucketing by prefix/length before scaling past tens of thousands of SKUs.
 - **Name mismatch, same SKU**: `NO-10064` is `"Mix do PCR 2x"` in the catalog but
   `"Mix PCR 2x Universal"` in the snapshot. Matched by catalog number; the catalog
   name stays canonical (`name`), the harvester's name is kept separately
@@ -134,16 +146,23 @@ All 19 distinct non-empty raw `kategoria` values map cleanly (verified by inspec
 onto 5 canonical categories via a static PL/EN synonym table
 ([backend/app/categories.py](backend/app/categories.py)), e.g. `"Plastiki lab."` /
 `"Plastik laboratoryjny"` / `"Sprzet jednorazowy"` → `"Laboratory Plasticware"`.
+This static map is a fast, precise lookup for known synonyms, not the sole
+mechanism — it's deliberately dataset-specific and isn't expected to cover new raw
+strings from a much larger/future catalog.
 
-The remaining ~46 empty `kategoria` values (plus the 2 harvester-only products) are
-resolved in [backend/scripts/build_embeddings.py](backend/scripts/build_embeddings.py)
-via **embedding zero-shot classification**: cosine similarity between the product's
-own text embedding and each canonical category label's embedding, using the same
-local model already required for search — no extra LLM/API dependency, fully
-offline. A product falls back to `"Uncategorized"` if the best match is below a
-confidence threshold (0.35) rather than forcing a low-confidence guess. Every
-decision (mapped or not) is logged with its confidence score
-(`ingestion_log.stage='category'`), so it's auditable and can be corrected.
+Any value the static map doesn't recognize — empty, or a genuinely new raw category
+string never seen before — falls through to
+[backend/scripts/build_embeddings.py](backend/scripts/build_embeddings.py)'s
+**embedding zero-shot classification**: cosine similarity between the product's own
+text embedding and each canonical category label's embedding, using the same local
+model already required for search — no extra LLM/API dependency, fully offline. This
+is what makes category assignment generalize to "a lot more products and
+categories" without needing every future raw value hand-mapped in advance: any
+text, known or not, gets classified by meaning rather than by exact-string lookup.
+A product falls back to `"Uncategorized"` if the best match is below a confidence
+threshold (0.35) rather than forcing a low-confidence guess. Every decision (mapped
+or not) is logged with its confidence score (`ingestion_log.stage='category'`), so
+it's auditable and can be corrected.
 
 Actual result on this dataset: 170 static-map, 44 confidently classified, 2 left as
 `Uncategorized` (their product text was too sparse — e.g. `"Probowki Eppendorf
@@ -198,6 +217,11 @@ by manufacturer=NovaGen Labs)"*) — not just a bare number.
 - **Category classification**: batch the embedding calls (currently one `encode()`
   call per product) and consider a richer canonical-label description (a sentence
   per category, not just its name) to reduce the "Uncategorized" fallback rate.
+- **Typo correction at scale**: bucket known catalog numbers by prefix/length before
+  running the edit-distance fallback, so it stays fast when the catalog grows well
+  beyond a few hundred SKUs; also consider promoting a raw category string to the
+  static map automatically once its zero-shot confidence is consistently high, as a
+  lightweight "learn over time" step.
 - **Reranking**: a cross-encoder or LLM-based re-ranking pass on top of the pgvector
   shortlist for better relevance on ambiguous free-text queries.
 - **Fuzzy near-duplicate detection** beyond the suffix-variant heuristic (e.g. trigram
@@ -212,5 +236,5 @@ by manufacturer=NovaGen Labs)"*) — not just a bare number.
 make test          # pytest inside the backend container (parsing, dedup, harvester)
 ```
 
-43 unit tests cover the parsers, dedup resolution and harvester logic directly
+47 unit tests cover the parsers, dedup resolution and harvester logic directly
 against the ambiguous values documented above — no database required for these.

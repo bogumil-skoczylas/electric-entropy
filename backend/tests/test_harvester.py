@@ -62,6 +62,37 @@ def test_correct_typo_sku_gives_up_when_no_unique_candidate():
     assert corrected is False
 
 
+def test_correct_typo_sku_fixes_transposition_via_edit_distance_fallback():
+    # "13" swapped to "31" - not a look-alike substitution, only the general fallback catches it.
+    known = {"NO-10316", "NO-10009"}
+    matched, corrected = correct_typo_sku("NO-10136", known)
+    assert matched == "NO-10316"
+    assert corrected is True
+
+
+def test_correct_typo_sku_fixes_missing_character_via_edit_distance_fallback():
+    known = {"NO-10316", "NO-10009"}
+    matched, corrected = correct_typo_sku("NO-1036", known)
+    assert matched == "NO-10316"
+    assert corrected is True
+
+
+def test_correct_typo_sku_fixes_arbitrary_digit_substitution_not_in_lookalike_map():
+    # "9" -> "3" isn't in the look-alike table, but is still a single edit away.
+    known = {"NO-10316", "NO-10009"}
+    matched, corrected = correct_typo_sku("NO-10319", known)
+    assert matched == "NO-10316"
+    assert corrected is True
+
+
+def test_correct_typo_sku_rejects_ambiguous_fallback_match():
+    # Both known SKUs are exactly distance 1 from the input - reject rather than guess.
+    known = {"NO-10316", "NO-10317"}
+    matched, corrected = correct_typo_sku("NO-1031X", known)
+    assert matched is None
+    assert corrected is False
+
+
 def test_names_differ_ignores_polish_diacritics_and_case():
     assert names_differ("Czytnik płytek ELISA", "Czytnik plytek ELISA") is False
     assert names_differ("  Mix Do PCR 2x ", "mix do pcr 2x") is False

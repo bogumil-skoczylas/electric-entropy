@@ -40,13 +40,49 @@ def parse_novagen_html(html: str) -> list[dict]:
     return cards
 
 
-def correct_typo_sku(normalized_sku: str, known_catalog_numbers: set[str]) -> tuple[str | None, bool]:
+def _edit_distance(a: str, b: str) -> int:
+    """Edit distance: insertions, deletions, substitutions, adjacent transpositions.
+
+    Adjacent-transposition support (a restricted/OSA Damerau-Levenshtein distance)
+    matters here because swapped adjacent characters ("10136" vs "10316") are a very
+    common typo shape that a plain Levenshtein distance would otherwise charge two
+    edits for, pushing it outside the default correction radius.
+    """
+    if a == b:
+        return 0
+    la, lb = len(a), len(b)
+    d = [[0] * (lb + 1) for _ in range(la + 1)]
+    for i in range(la + 1):
+        d[i][0] = i
+    for j in range(lb + 1):
+        d[0][j] = j
+    for i in range(1, la + 1):
+        for j in range(1, lb + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[la][lb]
+
+
+def correct_typo_sku(
+    normalized_sku: str, known_catalog_numbers: set[str], max_distance: int = 1
+) -> tuple[str | None, bool]:
     """Try to resolve `normalized_sku` against known catalog numbers.
 
-    Returns (matched_catalog_number, was_corrected). If the SKU isn't found as-is,
-    tries single-character look-alike substitutions and accepts the correction only
-    if it resolves to exactly one known catalog number (avoids guessing when
-    ambiguous).
+    Returns (matched_catalog_number, was_corrected). Two strategies are tried, in
+    order, and a correction is only ever accepted if it resolves to exactly one
+    known catalog number - ambiguous corrections are rejected rather than guessed:
+
+    1. Single-character look-alike substitution (cheap fast path for the common
+       OCR/typing confusions like "L"/"1", "O"/"0"). This is a shortlist, not a
+       full scan, so it stays fast even against a very large catalog.
+    2. A general edit-distance fallback against every known catalog number, which
+       also catches typo shapes we can't enumerate in advance - transpositions,
+       missing/extra characters, digit swaps not in the look-alike table, etc.
+       `max_distance` controls how many single-character edits are tolerated;
+       keep it small (default 1) since a larger radius increases the chance of
+       an ambiguous (and therefore rejected) match at catalog scale.
     """
     if normalized_sku in known_catalog_numbers:
         return normalized_sku, False
@@ -60,6 +96,23 @@ def correct_typo_sku(normalized_sku: str, known_catalog_numbers: set[str]) -> tu
     matches = [c for c in candidates if c in known_catalog_numbers]
     if len(matches) == 1:
         return matches[0], True
+    if len(matches) > 1:
+        return None, False
+
+    best_distance = max_distance + 1
+    best_matches: list[str] = []
+    for candidate in known_catalog_numbers:
+        if abs(len(candidate) - len(normalized_sku)) > max_distance:
+            continue
+        distance = _edit_distance(normalized_sku, candidate)
+        if distance < best_distance:
+            best_distance = distance
+            best_matches = [candidate]
+        elif distance == best_distance:
+            best_matches.append(candidate)
+
+    if best_distance <= max_distance and len(best_matches) == 1:
+        return best_matches[0], True
     return None, False
 
 
